@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>IELTS Tracker</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="IELTS Tracker" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230f172a'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%2338bdf8' font-family='system-ui,sans-serif' font-size='64' font-weight='800'%3E7+%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-20">
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div>
+        <h1 class="text-lg font-bold tracking-tight flex items-center gap-2">
+          <span class="bg-sky-500 text-slate-950 text-xs font-extrabold px-2 py-0.5 rounded-md">7+</span>
+          IELTS Tracker
+        </h1>
+        <p id="countdownText" class="text-xs text-slate-300 mt-0.5">Esame: 9 Gen 2027</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="loadData()" id="refreshBtn" title="Aggiorna" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+          <svg id="refreshIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        </button>
+        <button onclick="openModal()" class="bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm px-3.5 py-2 rounded-xl transition flex items-center gap-1 shadow-sm">
+          <span>+</span><span>Nuovo Test</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 pt-5 space-y-5">
+
+    <!-- Banner avviso se URL non configurato -->
+    <div id="configWarning" class="hidden bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-4 text-sm">
+      <strong>Manca il collegamento al Google Sheet:</strong> inserisci il tuo URL di Apps Script nella costante <code>API_URL</code> dentro <code>index.html</code>.
+    </div>
+
+    <!-- Barra Filtri -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+      <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1" id="typePills">
+        <button data-type="Tutti" onclick="setTypeFilter('Tutti')" class="pill-btn px-3.5 py-1.5 rounded-full text-sm font-medium bg-slate-900 text-white whitespace-nowrap">Tutti</button>
+        <button data-type="Listening" onclick="setTypeFilter('Listening')" class="pill-btn px-3.5 py-1.5 rounded-full text-sm font-medium bg-slate-100 text-slate-700 whitespace-nowrap">Listening</button>
+        <button data-type="Reading" onclick="setTypeFilter('Reading')" class="pill-btn px-3.5 py-1.5 rounded-full text-sm font-medium bg-slate-100 text-slate-700 whitespace-nowrap">Reading</button>
+        <button data-type="Writing" onclick="setTypeFilter('Writing')" class="pill-btn px-3.5 py-1.5 rounded-full text-sm font-medium bg-slate-100 text-slate-700 whitespace-nowrap">Writing</button>
+        <button data-type="Speaking" onclick="setTypeFilter('Speaking')" class="pill-btn px-3.5 py-1.5 rounded-full text-sm font-medium bg-slate-100 text-slate-700 whitespace-nowrap">Speaking</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <input type="text" id="searchInput" oninput="renderAll()" placeholder="Cerca nelle note o fonte (es. spelling)..." class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-500 whitespace-nowrap">Da:</span>
+          <input type="date" id="dateFrom" onchange="renderAll()" class="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl" />
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-500 whitespace-nowrap">A:</span>
+          <input type="date" id="dateTo" onchange="renderAll()" class="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl" />
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <p class="text-xs font-medium text-slate-500">Prove filtrate</p>
+        <p id="kpiCount" class="text-2xl font-bold mt-1">-</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <p class="text-xs font-medium text-slate-500">Band Medio</p>
+        <p id="kpiAvg" class="text-2xl font-bold mt-1">-</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <p class="text-xs font-medium text-slate-500">Max / Min</p>
+        <p id="kpiRange" class="text-2xl font-bold mt-1">-</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <p class="text-xs font-medium text-slate-500">Media Errori (L/R)</p>
+        <p id="kpiErrors" class="text-2xl font-bold mt-1">-</p>
+      </div>
+    </section>
+
+    <!-- Grafici -->
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <h2 class="text-sm font-semibold text-slate-700 mb-3">Andamento Band (Target 7.0)</h2>
+        <div class="h-56"><canvas id="trendChart"></canvas></div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <h2 id="breakdownTitle" class="text-sm font-semibold text-slate-700 mb-3">Band Medio per Tipologia</h2>
+        <div class="h-56"><canvas id="breakdownChart"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Log Prove -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-slate-800">Storico Prove</h2>
+        <span id="statusText" class="text-xs text-slate-400">Caricamento...</span>
+      </div>
+      <div id="testList" class="divide-y divide-slate-100"></div>
+    </section>
+
+  </main>
+
+  <!-- Modal Nuovo Test -->
+  <div id="modalOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Registra Nuovo Test</h3>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">&times;</button>
+      </div>
+
+      <form id="testForm" onsubmit="submitTest(event)" class="space-y-3.5">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Data</label>
+            <input type="date" id="fDate" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Tipologia</label>
+            <select id="fType" onchange="updateFormFields()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white">
+              <option value="Listening">Listening</option>
+              <option value="Reading">Reading</option>
+              <option value="Writing">Writing</option>
+              <option value="Speaking">Speaking</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Dettaglio / Fonte</label>
+          <input type="text" id="fSource" required placeholder="es. IELTS 17 Test 2, Ready Premium Mock 1" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+        </div>
+
+        <!-- Campi dinamici F-I -->
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+          <p id="subFieldsHint" class="text-xs font-semibold text-slate-600">Errori per sezione (calcolo Band automatico)</p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <label id="lblS1" class="block text-[11px] text-slate-500 mb-0.5">Sec 1</label>
+              <input type="number" step="0.5" min="0" id="fS1" oninput="autoCalculate()" class="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white" />
+            </div>
+            <div>
+              <label id="lblS2" class="block text-[11px] text-slate-500 mb-0.5">Sec 2</label>
+              <input type="number" step="0.5" min="0" id="fS2" oninput="autoCalculate()" class="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white" />
+            </div>
+            <div>
+              <label id="lblS3" class="block text-[11px] text-slate-500 mb-0.5">Sec 3</label>
+              <input type="number" step="0.5" min="0" id="fS3" oninput="autoCalculate()" class="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white" />
+            </div>
+            <div id="wrapS4">
+              <label id="lblS4" class="block text-[11px] text-slate-500 mb-0.5">Sec 4</label>
+              <input type="number" step="0.5" min="0" id="fS4" oninput="autoCalculate()" class="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Band Totale</label>
+            <input type="number" step="0.5" min="0" max="9" id="fBand" required placeholder="es. 7.0" class="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl" />
+          </div>
+          <div id="wrapErrors">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Errori Totali</label>
+            <input type="number" step="1" min="0" max="40" id="fErrors" oninput="calcBandFromErrors()" placeholder="es. 8" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Note / Errori ricorrenti</label>
+          <div class="flex flex-wrap gap-1.5 mb-2">
+            <button type="button" onclick="addChip('spelling')" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700">+ spelling</button>
+            <button type="button" onclick="addChip('multiple choice')" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700">+ multiple choice</button>
+            <button type="button" onclick="addChip('plurale / -s')" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700">+ plurale / -s</button>
+            <button type="button" onclick="addChip('distrazione')" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700">+ distrazione</button>
+            <button type="button" onclick="addChip('grammatica')" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700">+ grammatica</button>
+            <button type="button" onclick="addChip('tempo')" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700">+ tempo</button>
+          </div>
+          <textarea id="fNotes" rows="3" placeholder="Annota cosa ha funzionato e cosa correggere..." class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"></textarea>
+        </div>
+
+        <button type="submit" id="saveBtn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 rounded-xl transition">
+          Salva sul Google Sheet
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // ========================================================
+    // INCOLLA QUI SOTTO L'URL DEL TUO APPS SCRIPT (TRA VIRGOLETTE)
+    const API_URL = "INCOLLA_QUI_IL_TUO_URL_APPS_SCRIPT";
+    // ========================================================
+
+    const EXAM_DATE = new Date("2027-01-09T09:45:00");
+    let allTests = [];
+    let currentType = "Tutti";
+    let trendChart = null;
+    let breakdownChart = null;
+
+    // Countdown esame
+    function updateCountdown() {
+      const diff = Math.ceil((EXAM_DATE - new Date()) / (1000 * 60 * 60 * 24));
+      document.getElementById("countdownText").textContent =
+        diff > 0 ? `Esame 9 Gen 2027 • -${diff} giorni` : "Esame 9 Gen 2027";
+    }
+
+    // Conversione IELTS ufficiale (da numero errori su 40)
+    function errorsToBand(type, errors) {
+      const correct = 40 - errors;
+      if (type === "Listening") {
+        if (correct >= 39) return 9.0;
+        if (correct >= 37) return 8.5;
+        if (correct >= 35) return 8.0;
+        if (correct >= 32) return 7.5;
+        if (correct >= 30) return 7.0;
+        if (correct >= 26) return 6.5;
+        if (correct >= 23) return 6.0;
+        if (correct >= 18) return 5.5;
+        if (correct >= 16) return 5.0;
+        if (correct >= 13) return 4.5;
+        if (correct >= 10) return 4.0;
+        return 3.5;
+      } else {
+        // Reading Academic
+        if (correct >= 39) return 9.0;
+        if (correct >= 37) return 8.5;
+        if (correct >= 35) return 8.0;
+        if (correct >= 33) return 7.5;
+        if (correct >= 30) return 7.0;
+        if (correct >= 27) return 6.5;
+        if (correct >= 23) return 6.0;
+        if (correct >= 19) return 5.5;
+        if (correct >= 15) return 5.0;
+        if (correct >= 13) return 4.5;
+        if (correct >= 10) return 4.0;
+        return 3.5;
+      }
+    }
+
+    async function loadData() {
+      if (API_URL.includes("INCOLLA_QUI")) {
+        document.getElementById("configWarning").classList.remove("hidden");
+        document.getElementById("statusText").textContent = "Non collegato";
+        return;
+      }
+      document.getElementById("statusText").textContent = "Sincronizzazione...";
+      document.getElementById("refreshIcon").classList.add("animate-spin");
+      try {
+        const res = await fetch(API_URL);
+        const json = await res.json();
+        if (json.status === "ok") {
+          allTests = json.data.map(t => {
+            // Se manca il Band ma ci sono gli errori (L/R), lo stima per i grafici
+            if (t.band === null && t.errors !== null && (t.type === "Listening" || t.type === "Reading")) {
+              t.estimatedBand = errorsToBand(t.type, t.errors);
+            }
+            return t;
+          });
+          document.getElementById("statusText").textContent = `Aggiornato (${allTests.length} prove)`;
+          renderAll();
+        }
+      } catch (e) {
+        document.getElementById("statusText").textContent = "Errore di connessione";
+        console.error(e);
+      } finally {
+        document.getElementById("refreshIcon").classList.remove("animate-spin");
+      }
+    }
+
+    function setTypeFilter(type) {
+      currentType = type;
+      document.querySelectorAll(".pill-btn").forEach(btn => {
+        const active = btn.dataset.type === type;
+        btn.className = active
+          ? "pill-btn px-3.5 py-1.5 rounded-full text-sm font-medium bg-slate-900 text-white whitespace-nowrap"
+          : "pill-btn px-3.5 py-1.5 rounded-full text-sm font-medium bg-slate-100 text-slate-700 whitespace-nowrap";
+      });
+      renderAll();
+    }
+
+    function getFilteredTests() {
+      const q = document.getElementById("searchInput").value.toLowerCase().trim();
+      const from = document.getElementById("dateFrom").value;
+      const to = document.getElementById("dateTo").value;
+
+      return allTests.filter(t => {
+        if (currentType !== "Tutti" && t.type !== currentType) return false;
+        if (from && t.date && t.date < from) return false;
+        if (to && t.date && t.date > to) return false;
+        if (q) {
+          const hay = `${t.source} ${t.notes} ${t.type}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function getEffectiveBand(t) {
+      return t.band !== null ? t.band : (t.estimatedBand ?? null);
+    }
+
+    function renderAll() {
+      const filtered = getFilteredTests();
+      renderKPIs(filtered);
+      renderCharts(filtered);
+      renderList(filtered);
+    }
+
+    function renderKPIs(list) {
+      document.getElementById("kpiCount").textContent = list.length;
+
+      const bands = list.map(getEffectiveBand).filter(v => v !== null);
+      const avgEl = document.getElementById("kpiAvg");
+      if (bands.length) {
+        const avg = bands.reduce((a, b) => a + b, 0) / bands.length;
+        avgEl.textContent = avg.toFixed(1);
+        avgEl.className = "text-2xl font-bold mt-1 " + (avg >= 7 ? "text-emerald-600" : avg >= 6.5 ? "text-amber-600" : "text-rose-600");
+        document.getElementById("kpiRange").textContent = `${Math.max(...bands).toFixed(1)} / ${Math.min(...bands).toFixed(1)}`;
+      } else {
+        avgEl.textContent = "-";
+        avgEl.className = "text-2xl font-bold mt-1 text-slate-400";
+        document.getElementById("kpiRange").textContent = "-";
+      }
+
+      const errs = list.filter(t => t.type === "Listening" || t.type === "Reading").map(t => t.errors).filter(v => v !== null);
+      document.getElementById("kpiErrors").textContent = errs.length ? (errs.reduce((a, b) => a + b, 0) / errs.length).toFixed(1) : "-";
+    }
+
+    function renderCharts(list) {
+      // 1. Trend nel tempo
+      const sorted = [...list].filter(t => getEffectiveBand(t) !== null).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+      const labels = sorted.map(t => t.date ? t.date.slice(5) : t.source);
+      const values = sorted.map(getEffectiveBand);
+
+      if (trendChart) trendChart.destroy();
+      trendChart = new Chart(document.getElementById("trendChart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Band",
+              data: values,
+              borderColor: "#0284c7",
+              backgroundColor: "rgba(2, 132, 199, 0.12)",
+              fill: true,
+              tension: 0.25,
+              pointRadius: 4,
+              pointBackgroundColor: "#0f172a"
+            },
+            {
+              label: "Target 7.0",
+              data: labels.map(() => 7.0),
+              borderColor: "#10b981",
+              borderDash: [6, 6],
+              borderWidth: 1.5,
+              pointRadius: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { min: 4.5, max: 9.0, ticks: { stepSize: 0.5 } } },
+          plugins: { legend: { display: false } }
+        }
+      });
+
+      // 2. Grafico dinamico di analisi
+      const titleEl = document.getElementById("breakdownTitle");
+      let bLabels = [], bData = [], bColor = "#0f172a", yMax = 9;
+
+      if (currentType === "Tutti") {
+        titleEl.textContent = "Band Medio per Tipologia";
+        const types = ["Reading", "Listening", "Writing", "Speaking"];
+        bLabels = types;
+        bData = types.map(tp => {
+          const vals = list.filter(t => t.type === tp).map(getEffectiveBand).filter(v => v !== null);
+          return vals.length ? +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2) : 0;
+        });
+        bColor = ["#10b981", "#0284c7", "#f59e0b", "#8b5cf6"];
+        yMax = 9;
+      } else if (currentType === "Listening" || currentType === "Reading") {
+        titleEl.textContent = `Errori Medi per Sezione (${currentType})`;
+        const cols = currentType === "Listening" ? ["s1", "s2", "s3", "s4"] : ["s1", "s2", "s3"];
+        bLabels = currentType === "Listening" ? ["Sec 1", "Sec 2", "Sec 3", "Sec 4"] : ["Pass 1", "Pass 2", "Pass 3"];
+        bData = cols.map(c => {
+          const vals = list.map(t => t[c]).filter(v => v !== null);
+          return vals.length ? +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : 0;
+        });
+        bColor = "#f43f5e";
+        yMax = undefined;
+      } else {
+        titleEl.textContent = `Media Criteri (${currentType})`;
+        bLabels = currentType === "Writing" ? ["TR / T1", "CC / T2", "LR", "GRA"] : ["FC", "LR", "GRA", "Pron"];
+        bData = ["s1", "s2", "s3", "s4"].map(c => {
+          const vals = list.map(t => t[c]).filter(v => v !== null);
+          return vals.length ? +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : 0;
+        });
+        bColor = "#8b5cf6";
+        yMax = 9;
+      }
+
+      if (breakdownChart) breakdownChart.destroy();
+      breakdownChart = new Chart(document.getElementById("breakdownChart"), {
+        type: "bar",
+        data: {
+          labels: bLabels,
+          datasets: [{ data: bData, backgroundColor: bColor, borderRadius: 8 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, max: yMax } },
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    function renderList(list) {
+      const container = document.getElementById("testList");
+      if (!list.length) {
+        container.innerHTML = `<div class="p-8 text-center text-sm text-slate-400">Nessun test trovato con questi filtri.</div>`;
+        return;
+      }
+
+      const sorted = [...list].sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.rowIndex - a.rowIndex);
+      const badgeColor = {
+        Listening: "bg-sky-100 text-sky-800",
+        Reading: "bg-emerald-100 text-emerald-800",
+        Writing: "bg-amber-100 text-amber-800",
+        Speaking: "bg-violet-100 text-violet-800"
+      };
+
+      container.innerHTML = sorted.map(t => {
+        const bandVal = getEffectiveBand(t);
+        const bandStr = bandVal !== null ? bandVal.toFixed(1) + (t.band === null ? "*" : "") : "-";
+        const bandCls = bandVal >= 7 ? "bg-emerald-50 text-emerald-700 border-emerald-200" : bandVal >= 6.5 ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-rose-50 text-rose-700 border-rose-200";
+        const subs = [t.s1, t.s2, t.s3, t.s4].filter(v => v !== null);
+        const subText = subs.length
+          ? (t.type === "Listening" || t.type === "Reading" ? `Err: ${t.errors ?? '-'} (${subs.join(' / ')})` : `Criteri: ${subs.join(' / ')}`)
+          : (t.errors !== null ? `Err: ${t.errors}` : "");
+
+        return `
+          <div class="p-4 hover:bg-slate-50 transition flex items-start justify-between gap-3">
+            <div class="space-y-1 min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-semibold px-2 py-0.5 rounded-md ${badgeColor[t.type] || 'bg-slate-100'}">${t.type}</span>
+                <span class="text-sm font-semibold text-slate-800">${escapeHtml(t.source || 'Test')}</span>
+                <span class="text-xs text-slate-400">${t.date || ''}</span>
+              </div>
+              ${subText ? `<p class="text-xs text-slate-500">${subText}</p>` : ""}
+              ${t.notes ? `<p class="text-xs text-slate-700 bg-slate-100/80 rounded-lg px-2.5 py-1.5 mt-1 leading-relaxed">${escapeHtml(t.notes)}</p>` : ""}
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-sm font-bold px-2.5 py-1 rounded-xl border ${bandCls}">${bandStr}</span>
+              <button onclick="deleteTest(${t.rowIndex}, '${escapeHtml(t.source)}')" title="Elimina" class="p-1.5 text-slate-300 hover:text-rose-500 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    // Gestione Modal e Calcoli Form
+    function openModal() {
+      document.getElementById("testForm").reset();
+      document.getElementById("fDate").value = new Date().toISOString().split("T")[0];
+      if (currentType !== "Tutti") document.getElementById("fType").value = currentType;
+      updateFormFields();
+      const overlay = document.getElementById("modalOverlay");
+      overlay.classList.remove("hidden");
+      overlay.classList.add("flex");
+    }
+
+    function closeModal() {
+      const overlay = document.getElementById("modalOverlay");
+      overlay.classList.add("hidden");
+      overlay.classList.remove("flex");
+    }
+
+    function updateFormFields() {
+      const type = document.getElementById("fType").value;
+      const labels = {
+        Listening: ["Sec 1", "Sec 2", "Sec 3", "Sec 4"],
+        Reading: ["Pass 1", "Pass 2", "Pass 3", ""],
+        Writing: ["TR / Task 1", "CC / Task 2", "LR (opz.)", "GRA (opz.)"],
+        Speaking: ["FC", "LR", "GRA", "Pron"]
+      }[type];
+
+      ["lblS1", "lblS2", "lblS3", "lblS4"].forEach((id, idx) => {
+        document.getElementById(id).textContent = labels[idx];
+      });
+      document.getElementById("wrapS4").classList.toggle("hidden", type === "Reading");
+      document.getElementById("wrapErrors").classList.toggle("hidden", type === "Writing" || type === "Speaking");
+      document.getElementById("subFieldsHint").textContent =
+        (type === "Listening" || type === "Reading")
+          ? "Errori per sezione (calcola automaticamente Errori Totali e Band)"
+          : (type === "Writing" ? "Inserisci i 4 criteri (TR, CC, LR, GRA) oppure solo Task 1 e Task 2" : "Inserisci i 4 voti dei criteri (calcola la media IELTS)");
+    }
+
+    function autoCalculate() {
+      const type = document.getElementById("fType").value;
+      const vals = ["fS1", "fS2", "fS3", "fS4"].map(id => {
+        const v = document.getElementById(id).value;
+        return v === "" ? null : parseFloat(v);
+      });
+
+      if (type === "Listening" || type === "Reading") {
+        const used = type === "Reading" ? vals.slice(0, 3) : vals;
+        if (used.some(v => v !== null)) {
+          const sum = used.reduce((a, b) => a + (b || 0), 0);
+          document.getElementById("fErrors").value = sum;
+          document.getElementById("fBand").value = errorsToBand(type, sum).toFixed(1);
+        }
+      } else if (type === "Writing") {
+        const filled = vals.filter(v => v !== null);
+        if (filled.length === 4) {
+          const avg = Math.round((filled.reduce((a, b) => a + b, 0) / 4) * 2) / 2;
+          document.getElementById("fBand").value = avg.toFixed(1);
+        } else if (vals[0] !== null && vals[1] !== null && vals[2] === null && vals[3] === null) {
+          const weighted = Math.round(((vals[0] + vals[1] * 2) / 3) * 2) / 2;
+          document.getElementById("fBand").value = weighted.toFixed(1);
+        }
+      } else if (type === "Speaking") {
+        const filled = vals.filter(v => v !== null);
+        if (filled.length) {
+          const avg = Math.round((filled.reduce((a, b) => a + b, 0) / filled.length) * 2) / 2;
+          document.getElementById("fBand").value = avg.toFixed(1);
+        }
+      }
+    }
+
+    function calcBandFromErrors() {
+      const type = document.getElementById("fType").value;
+      const err = parseFloat(document.getElementById("fErrors").value);
+      if (!isNaN(err) && (type === "Listening" || type === "Reading")) {
+        document.getElementById("fBand").value = errorsToBand(type, err).toFixed(1);
+      }
+    }
+
+    function addChip(tag) {
+      const el = document.getElementById("fNotes");
+      el.value = el.value.trim() ? `${el.value.trim()}, ${tag}` : tag;
+    }
+
+    async function submitTest(e) {
+      e.preventDefault();
+      if (API_URL.includes("INCOLLA_QUI")) {
+        alert("Inserisci prima l'URL di Apps Script dentro index.html");
+        return;
+      }
+      const btn = document.getElementById("saveBtn");
+      btn.disabled = true;
+      btn.textContent = "Salvataggio...";
+
+      const payload = {
+        action: "add",
+        date: document.getElementById("fDate").value,
+        type: document.getElementById("fType").value,
+        source: document.getElementById("fSource").value.trim(),
+        band: document.getElementById("fBand").value,
+        errors: document.getElementById("fErrors").value,
+        s1: document.getElementById("fS1").value,
+        s2: document.getElementById("fS2").value,
+        s3: document.getElementById("fS3").value,
+        s4: document.getElementById("fType").value === "Reading" ? "" : document.getElementById("fS4").value,
+        notes: document.getElementById("fNotes").value.trim()
+      };
+
+      try {
+        await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        closeModal();
+        await loadData();
+      } catch (err) {
+        alert("Errore durante il salvataggio: " + err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Salva sul Google Sheet";
+      }
+    }
+
+    async function deleteTest(rowIndex, name) {
+      if (!confirm(`Eliminare "${name}" dal foglio Google?`)) return;
+      try {
+        await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "delete", rowIndex })
+        });
+        await loadData();
+      } catch (err) {
+        alert("Errore durante l'eliminazione: " + err);
+      }
+    }
+
+    updateCountdown();
+    loadData();
+  </script>
+</body>
+</html>
